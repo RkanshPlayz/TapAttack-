@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tap Attack</title>
+    <style>
+        /* Base Styling & Neon Theme */
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; }
+        body, html { width: 100%; height: 100%; background-color: #05050a; color: #fff; overflow: hidden; position: relative; }
+        
+        /* Layout Container to mimic a mobile screen aspect ratio */
+        .game-window {
+            width: 100%; max-width: 450px; height: 100%; margin: 0 auto;
+            position: relative; background: #000; border-left: 2px solid #111; border-right: 2px solid #111;
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+
+        /* Screen States */
+        .screen { display: none; width: 100%; height: 100%; flex-direction: column; position: absolute; top: 0; left: 0; padding: 20px; z-index: 10; }
+        .active { display: flex; }
+
+        /* Neon Buttons */
+        .btn {
+            padding: 15px 30px; font-size: 18px; font-weight: bold; text-transform: uppercase;
+            border-radius: 12px; cursor: pointer; border: none; margin: 10px 0; width: 80%; max-width: 280px;
+            align-self: center; text-align: center; transition: transform 0.1s, box-shadow 0.2s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .btn-green { background: #00ff66; color: #000; box-shadow: 0 0 15px #00ff66; }
+        .btn-purple { background: #b026ff; color: #fff; box-shadow: 0 0 15px #b026ff; }
+        .btn-red { background: #ff0055; color: #fff; box-shadow: 0 0 15px #ff0055; }
+        .btn-white { background: #ffffff; color: #000; box-shadow: 0 0 15px #ffffff; }
+
+        /* SCREEN 1: MAIN MENU */
+        #menu-screen { justify-content: center; align-items: center; text-align: center; }
+        .game-title { font-size: 42px; font-weight: 900; color: #00ffff; text-shadow: 0 0 20px #00ffff; margin-bottom: 40px; font-style: italic; }
+
+        /* SCREEN 2: GAMEPLAY */
+        #game-screen { padding: 0; justify-content: space-between; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: rgba(20,20,30,0.8); border-bottom: 2px solid #222; font-size: 16px; font-weight: bold; z-index: 20; }
+        .score-ui { color: #00ffff; text-shadow: 0 0 5px #00ffff; }
+        .coins-ui { color: #ffd700; text-shadow: 0 0 5px #ffd700; }
+        .btn-pause { background: #333; color: white; border: 1px solid #555; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+        
+        /* Play Area holds active monsters */
+        .play-area { flex-grow: 1; width: 100%; position: relative; overflow: hidden; }
+        
+        .bottom-bar { display: flex; justify-content: space-around; padding: 15px; background: rgba(20,20,30,0.8); border-top: 2px solid #222; z-index: 20; }
+        .power-btn { width: 45%; padding: 12px; font-weight: bold; border-radius: 10px; border: none; font-size: 14px; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 5px; }
+        .btn-nuke { background: #ff5500; color: white; box-shadow: 0 0 10px #ff5500; }
+        .btn-freeze { background: #00ccff; color: black; box-shadow: 0 0 10px #00ccff; }
+        .power-btn:disabled { background: #222; color: #555; box-shadow: none; cursor: not-allowed; }
+
+        /* Monster Design & Spawning */
+        .monster {
+            position: absolute; width: 60px; height: 60px; border-radius: 12px;
+            display: flex; justify-content: center; align-items: center; font-size: 24px;
+            font-weight: bold; cursor: pointer; transition: transform 0.05s;
+            box-shadow: inset 0 0 10px rgba(255,255,255,0.5);
+            transform-origin: center;
+        }
+        .monster.pink-cube { background: #ff00aa; border: 2px solid #ff66cc; box-shadow: 0 0 15px #ff00aa; color: white; }
+        .monster.yellow-lightning { background: #ffcc00; border: 2px solid #ffea66; box-shadow: 0 0 15px #ffcc00; color: black; }
+        .monster.blue-brick { background: #0066ff; border: 2px solid #66a3ff; box-shadow: 0 0 15px #0066ff; color: white; }
+        
+        /* Health bar inside tough blue bricks */
+        .hold-progress {
+            position: absolute; bottom: -8px; left: 0; width: 100%; height: 6px;
+            background: #222; border-radius: 3px; overflow: hidden; display: none;
+        }
+        .hold-progress-fill { width: 0%; height: 100%; background: #00ff66; }
+
+        /* SCREEN 3: SHOP */
+        #shop-screen { justify-content: flex-start; align-items: center; overflow-y: auto; }
+        .shop-title { font-size: 32px; color: #b026ff; text-shadow: 0 0 15px #b026ff; margin-bottom: 20px; text-transform: uppercase; font-weight: bold; }
+        .shop-item {
+            width: 100%; background: #111; border: 1px solid #333; padding: 15px; border-radius: 12px;
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
+        }
+        .item-info h3 { font-size: 16px; color: #fff; }
+        .item-info p { font-size: 12px; color: #888; }
+        .btn-buy { background: #ffd700; color: #000; font-weight: bold; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+        .btn-buy:disabled { background: #333; color: #777; cursor: not-allowed; }
+
+        /* SCREEN 4: GAME OVER */
+        #gameover-screen { justify-content: center; align-items: center; text-align: center; background: rgba(10,0,0,0.95); }
+        .go-title { font-size: 48px; font-weight: 900; color: #ff0055; text-shadow: 0 0 25px #ff0055; margin-bottom: 20px; }
+        .stats-display { margin-bottom: 40px; font-size: 20px; line-height: 1.6; color: #ccc; }
+        .stats-display span { color: #fff; font-weight: bold; }
+
+        /* Overlay Menus (Pause) */
+        .overlay { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 100; flex-direction: column; justify-content: center; align-items: center; }
+        .overlay-title { font-size: 36px; color: #fff; margin-bottom: 30px; text-shadow: 0 0 10px #fff; }
+
+        /* Brand Footer Badge */
+        .watermark { position: absolute; bottom: 5px; right: 10px; font-size: 10px; color: rgba(255,255,255,0.25); z-index: 50; pointer-events: none; letter-spacing: 0.5px; }
+        
+        /* Auto turret visual asset */
+        .turret-visual { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 24px; z-index: 15; display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="game-window">
+        
+        <!-- WATERMARK FLAG -->
+        <div class="watermark">Made By RkanshPlayz</div>
+
+        <!-- SCREEN 1: MAIN MENU -->
+        <div id="menu-screen" class="screen active">
+            <h1 class="game-title">TAP ATTACK</h1>
+            <button class="btn btn-green" onclick="changeScreen('game')">Play</button>
+            <button class="btn btn-purple" onclick="changeScreen('shop')">Shop</button>
+            <button class="btn btn-red" onclick="exitGame()">Exit</button>
+        </div>
+
+        <!-- SCREEN 2: GAMEPLAY -->
+        <div id="game-screen" class="screen">
+            <div class="top-bar">
+                <div class="score-ui">SCORE: <span id="score-val">0</span></div>
+                <div class="coins-ui">🪙 COINS: <span id="coins-val">0</span></div>
+                <button class="btn-pause" onclick="togglePause(true)">|| PAUSE</button>
+            </div>
+            
+            <div class="play-area" id="play-field">
+                <!-- Spikes Asset -->
+                <div id="spikes-visual" style="position:absolute; bottom:0; left:0; width:100%; height:10px; background: linear-gradient(45deg, transparent 25%, #ff0055 25%, #ff0055 50%, transparent 50%, transparent 75%, #ff0055 75%), linear-gradient(-45deg, transparent 25%, #ff0055 25%, #ff0055 50%, transparent 50%, transparent 75%, #ff0055 75%); background-size: 12px 24px; display:none;"></div>
+                <!-- Turret Asset -->
+                <div class="turret-visual" id="turret-node">🤖</div>
+            </div>
+            
+            <div class="bottom-bar">
+                <button class="btn-nuke power-btn" id="nuke-btn" onclick="useNuke()">💣 NUKE</button>
+                <button class="btn-freeze power-btn" id="freeze-btn" onclick="useFreeze()">❄️ FREEZE</button>
+            </div>
+        </div>
+
+        <!-- SCREEN 3: SHOP MENU -->
+        <div id="shop-screen" class="screen">
+            <h2 class="shop-title">Shop</h2>
+            <div style="font-size:18px; margin-bottom:20px; color:#ffd700;">Your Wallet: 🪙 <span id="shop-wallet">0</span></div>
+            
+            <!-- Item 1 -->
+            <div class="shop-item">
+                <div class="item-info">
+                    <h3>Buy Turret</h3>
+                    <p>Shoots enemies automatically</p>
+                </div>
+                <button class="btn-buy" id="buy-turret-btn" onclick="buyItem('turret', 200)">🪙 200</button>
+            </div>
+            
+            <!-- Item 2 -->
+            <div class="shop-item">
+                <div class="item-info">
+                    <h3>Buy Trap</h3>
+                    <p>Damages monsters at the bottom</p>
+                </div>
+                <button class="btn-buy" id="buy-trap-btn" onclick="buyItem('trap', 100)">🪙 100</button>
+            </div>
+            
+            <!-- Item 3 -->
+            <div class="shop-item">
+                <div class="item-info">
+                    <h3>Upgrade Click</h3>
+                    <p>Deals double damage per tap</p>
+                </div>
+                <button class="btn-buy" id="buy-click-btn" onclick="buyItem('click', 150)">🪙 150</button>
+            </div>
+
+            <button class="btn btn-white" style="margin-top:20px;" onclick="changeScreen('menu')">Back</button>
+        </div>
+
+        <!-- SCREEN 4: GAME OVER -->
+        <div id="gameover-screen" class="screen">
+            <h1 class="go-title">GAME OVER</h1>
+            <div class="stats-display">
+                <p>TOTAL SCORE: <span id="final-score">0</span></p>
+                <p>COINS EARNED: <span id="final-coins">0</span></p>
+            </div>
+            <button class="btn btn-green" onclick="restartGame()">Play Again</button>
+            <button class="btn btn-white" onclick="changeScreen('menu')">Home</button>
+        </div>
+
+        <!-- OVERLAY: PAUSE MENU -->
+        <div id="pause-overlay" class="overlay">
+            <h2 class="overlay-title">PAUSED</h2>
+            <button class="btn btn-green" onclick="togglePause(false)">Continue</button>
+            <button class="btn btn-purple" onclick="restartGame()">Restart</button>
+            <button class="btn btn-white" onclick="changeScreen('menu')">Home</button>
+        </div>
+
+    </div>
+
+    <script>
+        // Game State Variables
+        let score = 0;
+        let coins = 400; // Starting coins so players can try the shop layout
+        let gameActive = false;
+        let isPaused = false;
+        let monsters = [];
+        let monsterIdCounter = 0;
+        
+        // Upgrade Buff Statuses
+        let upgrades = { turret: false, trap: false, doubleClick: false };
+        let isFrozen = false;
+        let freezeTimer = null;
+        let spawnTimer = null;
+        let gameLoopFrame = null;
+        
+        // Balances & Speeds
+        const BASE_SPEEDS = { pink: 1.5, yellow: 3.5, blue: 0.6 };
+
+        // Screen State Handling Switcher
+        function changeScreen(screenName) {
+            // Reset gameplay states if returning to main interfaces
+            if(screenName !== 'game') { resetEngine(); }
+            
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            togglePause(false);
+
+            if (screenName === 'menu') document.getElementById('menu-screen').classList.add('active');
+            if (screenName === 'game') {
+                document.getElementById('game-screen').classList.add('active');
+                startGame();
+            }
+            if (screenName === 'shop') {
+                document.getElementById('shop-screen').classList.add('active');
+                updateShopUI();
+            }
+            if (screenName === 'gameover') document.getElementById('gameover-screen').classList.add('active');
+        }
+
+        function updateShopUI() {
+            document.getElementById('shop-wallet').innerText = coins;
+            document.getElementById('buy-turret-btn').disabled = upgrades.turret || coins < 200;
+            document.getElementById('buy-trap-btn').disabled = upgrades.trap || coins < 100;
+            document.getElementById('buy-click-btn').disabled = upgrades.doubleClick || coins < 150;
+        }
+
+        function buyItem(type, cost) {
+            if (coins >= cost) {
+                coins -= cost;
+                upgrades[type] = true;
+                updateShopUI();
+                if(type === 'trap') document.getElementById('spikes-visual').style.display = 'block';
+                if(type === 'turret') document.getElementById('turret-node').style.display = 'block';
+            }
+        }
+
+        // Gameplay Initialization Engine
+        function startGame() {
+            score = 0;
+            gameActive = true;
+            isPaused = false;
+            monsters = [];
+            document.getElementById('play-field').querySelectorAll('.monster').forEach(m => m.remove());
+            
+            updateUI();
+            
+            // Loop Timers
+            spawnTimer = setInterval(spawnMonster, 1800);
+            if(upgrades.turret) { setInterval(autoTurretLogic, 1200); }
+            
+            gameLoop();
+        }
+
+        function resetEngine() {
+            gameActive = false;
+            clearInterval(spawnTimer);
+            cancelAnimationFrame(gameLoopFrame);
+            if(freezeTimer) clearTimeout(freezeTimer);
+            isFrozen = false;
+        }
+
+        function updateUI() {
+            document.getElementById('score-val').innerText = score;
+            document.getElementById('coins-val').innerText = coins;
+        }
+
+        // Game State Core Execution Loop
+        function gameLoop() {
+            if (!gameActive || isPaused) return;
+
+            const field = document.getElementById('play-field');
+            const limit = field.clientHeight - 60; // Bottom limit threshold
+
+            for (let i = monsters.length - 1; i >= 0; i--) {
+                let m = monsters[i];
+                let speed = BASE_SPEEDS[m.type];
+                if (isFrozen) speed *= 0.4; // 5 seconds slowing loop modifiers
+
+                m.y += speed;
+                m.element.style.top = m.y + 'px';
+
+                // Hit bottom checks
+                if (m.y >= limit) {
+                    if (upgrades.trap) {
+                        // Trap destroys monster once but breaks
+                        upgrades.trap = false;
+                        document.getElementById('spikes-visual').style.display = 'none';
+                        killMonsterData(i);
+                        continue;
+                    } else {
+                        endGame();
+                        return;
+                    }
+                }
+            }
+            gameLoopFrame = requestAnimationFrame(gameLoop);
+        }
+
+        // Monster Generator Core Factory logic
+        function spawnMonster() {
+            if (!gameActive || isPaused) return;
+
+            const types = ['pink', 'yellow', 'blue'];
+            const randomType = types[Math.floor(Math.random() * types.length)];
+            const field = document.getElementById('play-field');
+            const randomX = Math.floor(Math.random() * (field.clientWidth - 70));
+
+            let mElem = document.createElement('div');
+            mElem.classList.add('monster');
+            mElem.style.left = randomX + 'px';
+            mElem.style.top = '0px';
+
+            let monsterObj = {
+                id: monsterIdCounter++,
+                type: randomType,
+                y: 0,
+                element: mElem,
+                clicksRequired: randomType === 'yellow' ? 2 : 1,
+                holdTimeNeeded: randomType === 'blue' ? 1000 : 0, 
+                currentHoldProgress: 0,
+                isHolding: false
+            };
+
+            // Build Visual Identifiers from Concept
+            if (randomType === 'pink') {
+                mElem.classList.add('pink-cube');
+                mElem.innerText = '⏹️';
+                mElem.addEventListener('touchstart', (e) => { e.preventDefault(); handleMonsterTap(monsterObj); });
+                mElem.addEventListener('mousedown', () => handleMonsterTap(monsterObj));
+            } else if (randomType === 'yellow') {
+                mElem.classList.add('yellow-lightning');
+                mElem.innerText = '⚡';
+                mElem.addEventListener('touchstart', (e) => { e.preventDefault(); handleMonsterTap(monsterObj); });
+                mElem.addEventListener('mousedown', () => handleMonsterTap(monsterObj));
+            } else if (randomType === 'blue') {
+                mElem.classList.add('blue-brick');
+                mElem.innerText = '🧱';
+                
+                // Progress tracker bar injection
+                let pBar = document.createElement('div');
+                pBar.classList.add('hold-progress');
+                let pFill = document.createElement('div');
+                pFill.classList.add('hold-progress-fill');
+                pBar.appendChild(pFill);
+                mElem.appendChild(pBar);
+                monsterObj.progressFill = pFill;
+                monsterObj.progressBar = pBar;
+
+                // Input Listeners handling Press-and-Hold mechanics
+                mElem.addEventListener('touchstart', (e) => { e.preventDefault(); startHold(monsterObj); });
+                mElem.addEventListener('touchend', () => stopHold(monsterObj));
+                mElem.addEventListener('mousedown', () => startHold(monsterObj));
+                mElem.addEventListener('mouseup', () => stopHold(monsterObj));
+                mElem.addEventListener('mouseleave', () => stopHold(monsterObj));
+            }
+
+            field.appendChild(mElem);
+            monsters.push(monsterObj);
+        }
+
+        // Click / Hit Management System
+        function handleMonsterTap(m) {
+            if (!gameActive || isPaused) return;
+            
+            let dmg = upgrades.doubleClick ? 2 : 1;
+            m.clicksRequired -= dmg;
+            
+            // Subtle click animation feedback
+            m.element.style.transform = "scale(0.85)";
+            setTimeout(() => { m.element.style.transform = "scale(1)"; }, 50);
+
+            if (m.clicksRequired <= 0) {
+                rewardKill(m.type);
+                removeMonsterFromField(m.id);
+            }
+        }
+
+        // Press and hold engine parameters logic
+        function startHold(m) {
+            if (!gameActive || isPaused) return;
+            m.isHolding = true;
+            m.progressBar.style.display = 'block';
+            
+            let lastTime = Date.now();
+            function holdCheck() {
+                if (!m.isHolding || !gameActive || isPaused) return;
+                let now = Date.now();
+                let dt = now - lastTime;
+                lastTime = now;
+
+                m.currentHoldProgress += dt;
+                let pct = Math.min((m.currentHoldProgress / m.holdTimeNeeded) * 100, 100);
+                m.progressFill.style.width = pct + '%';
+
+                if (m.currentHoldProgress >= m.holdTimeNeeded) {
+                    rewardKill(m.type);
+                    removeMonsterFromField(m.id);
+                } else {
+                    requestAnimationFrame(holdCheck);
+                }
+            }
+            requestAnimationFrame(holdCheck);
+        }
+
+        function stopHold(m) {
+            m.isHolding = false;
+        }
+
+        // Auto Turret Upgrade loops
+        function autoTurretLogic() {
+            if(!gameActive || isPaused || monsters.length === 0) return;
+            // Target the lowest monster on screen
+            let target = monsters[0];
+            removeMonsterFromField(target.id);
+            score += 10;
+            coins += 5;
+            updateUI();
+        }
+
+        // Clean arrays and DOM nodes safely
+        function removeMonsterFromField(id) {
+            let index = monsters.findIndex(item => item.id === id);
+            if (index !== -1) {
+                killMonsterData(index);
+            }
+        }
+
+        function killMonsterData(index) {
+            monsters[index].element.remove();
+            monsters.splice(index, 1);
+        }
+
+        function rewardKill(type) {
+            if(type === 'pink') { score += 10; coins += 5; }
+            else if(type === 'yellow') { score += 25; coins += 15; }
+            else if(type === 'blue') { score += 20; coins += 10; }
+            updateUI();
+        }
+
+        // Power-Up Mechanics
+        function useNuke() {
+            if (!gameActive || isPaused || monsters.length === 0) return;
+            
+            // Visual Flash Effect
+            const field = document.getElementById('play-field');
+            let flash = document.createElement('div');
+            flash.style.position = 'absolute'; flash.style.width='100%'; flash.style.height='100%';
+            flash.style.background='white'; flash.style.zIndex='99'; flash.style.top='0';
+            field.appendChild(flash);
+            setTimeout(() => flash.remove(), 150);
+
+            // Calculation values processing
+            monsters.forEach(m => {
+                score += 10;
+                m.element.remove();
+            });
+            monsters = [];
+            updateUI();
+            
+            // Temporary single-use cooldown implementation mockup behavior
+            document.getElementById('nuke-btn').disabled = true;
+            setTimeout(() => { document.getElementById('nuke-btn').disabled = false; }, 8000);
+        }
+
+        function useFreeze() {
+            if (!gameActive || isPaused || isFrozen) return;
+            isFrozen = true;
+            
+            const field = document.getElementById('play-field');
+            field.style.boxShadow = "inset 0 0 30px #00ccff";
+            
+            document.getElementById('freeze-btn').disabled = true;
+            
+            setTimeout(() => {
+                isFrozen = false;
+                field.style.boxShadow = "none";
+                document.getElementById('freeze-btn').disabled = false;
+            }, 5000);
+        }
+
+        // Controls Menu Mechanics
+        function togglePause(status) {
+            isPaused = status;
+            document.getElementById('pause-overlay').style.display = status ? 'flex' : 'none';
+            if(!status && gameActive) { gameLoop(); }
+        }
+
+        function restartGame() {
+            resetEngine();
+            togglePause(false);
+            startGame();
+        }
+
+        function endGame() {
+            resetEngine();
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('final-coins').innerText = coins;
+            changeScreen('gameover');
+        }
+
+        function exitGame() {
+            alert("To close the game app layout, just close this mobile browser tab!");
+        }
+    </script>
+</body>
+</html>
